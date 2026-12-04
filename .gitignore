@@ -7,3 +7,4 @@ terraform.tfvars
 bundle/.databricks/
 __pycache__/
 *.zip
+*.local.md
