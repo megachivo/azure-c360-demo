@@ -1,0 +1,9 @@
+.venv/
+_source/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+bundle/.databricks/
+__pycache__/
+*.zip

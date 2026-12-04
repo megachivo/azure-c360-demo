@@ -1,0 +1,31 @@
+resources:
+  jobs:
+    # One "tick" of the live demo: new data shows up in each Azure source, then the
+    # pipeline picks up only what's new (Auto Loader file events, Kafka offsets).
+    c360_azure_live_tick:
+      name: c360_azure_live_tick
+      parameters:
+        - name: wave
+          default: "2"
+      tasks:
+        - task_key: new_crm_files_to_adls
+          notebook_task:
+            notebook_path: ../src/simulators/02_drop_new_crm_files.py
+            base_parameters:
+              landing_volume: ${var.landing_volume}
+              files: "10"
+        - task_key: new_app_events_to_eventhubs
+          notebook_task:
+            notebook_path: ../src/simulators/01_send_events_to_eventhubs.py
+            base_parameters:
+              landing_volume: ${var.landing_volume}
+              secret_scope: ${var.secret_scope}
+              eventhub_namespace: ${var.eventhub_namespace}
+              eventhub_name: ${var.eventhub_name}
+              wave: "{{job.parameters.wave}}"
+        - task_key: refresh_pipeline
+          depends_on:
+            - task_key: new_crm_files_to_adls
+            - task_key: new_app_events_to_eventhubs
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.c360_azure_pipeline.id}

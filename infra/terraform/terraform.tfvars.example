@@ -1,0 +1,16 @@
+subscription_id         = "00000000-0000-0000-0000-000000000000"
+azure_tenant_id         = "00000000-0000-0000-0000-000000000000"
+location                = "westus2"            # same region as the workspace
+owner                   = "you@company.com"    # mandatory 'owner' tag
+databricks_host         = "https://adb-1234567890123456.7.azuredatabricks.net"
+databricks_workspace_id = "1234567890123456"
+databricks_account_id   = "00000000-0000-0000-0000-000000000000"
+
+# Serverless -> Azure SQL over Private Link (needs account admin). Set false to skip
+# and run the pipeline on classic compute instead (see README > Without account admin).
+enable_serverless_private_endpoint = true
+
+# Optional, VNet-injected workspaces: private endpoint for Azure SQL in the workspace VNet,
+# so classic compute (bundle target `classic`) reaches it privately.
+# workspace_vnet_id                    = "/subscriptions/.../virtualNetworks/<vnet>"
+# workspace_private_endpoint_subnet_id = "/subscriptions/.../virtualNetworks/<vnet>/subnets/<pe-subnet>"

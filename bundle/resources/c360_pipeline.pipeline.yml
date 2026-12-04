@@ -1,0 +1,20 @@
+resources:
+  pipelines:
+    c360_azure_pipeline:
+      name: c360_azure_ingestion
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      photon: true
+      libraries:
+        - glob:
+            include: ../src/pipeline/transformations/**
+      root_path: ../src/pipeline
+      configuration:
+        c360.landing_volume: ${var.landing_volume}
+        c360.foreign_catalog: ${var.foreign_catalog}
+        c360.secret_scope: ${var.secret_scope}
+        c360.eventhub_namespace: ${var.eventhub_namespace}
+        c360.eventhub_name: ${var.eventhub_name}

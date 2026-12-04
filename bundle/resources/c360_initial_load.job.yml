@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    # Initial load used once after `terraform apply` + scripts/seed_data.sh.
+    c360_azure_initial_load:
+      name: c360_azure_initial_load
+      tasks:
+        - task_key: first_events_wave
+          notebook_task:
+            notebook_path: ../src/simulators/01_send_events_to_eventhubs.py
+            base_parameters:
+              landing_volume: ${var.landing_volume}
+              secret_scope: ${var.secret_scope}
+              eventhub_namespace: ${var.eventhub_namespace}
+              eventhub_name: ${var.eventhub_name}
+              wave: "1"
+        - task_key: run_pipeline
+          depends_on:
+            - task_key: first_events_wave
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.c360_azure_pipeline.id}
