@@ -1,6 +1,7 @@
 resources:
   jobs:
-    # Initial load used once after `terraform apply` + scripts/seed_data.sh.
+    # Initial load: after `terraform apply` + scripts/seed_data.sh, and by scripts/reset_demo.sh.
+    # Sends events wave 1 (Event Hubs keeps events only 1 day), then fully refreshes the pipeline.
     c360_azure_initial_load:
       name: c360_azure_initial_load
       tasks:
@@ -18,3 +19,4 @@ resources:
             - task_key: first_events_wave
           pipeline_task:
             pipeline_id: ${resources.pipelines.c360_azure_pipeline.id}
+            full_refresh: true

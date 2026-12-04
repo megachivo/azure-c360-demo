@@ -65,7 +65,8 @@ def churn_orders_bronze():
 
 # ---------------------------------------------------------------------------
 # 3) App events: Azure Event Hubs -> Kafka protocol streaming read
-#    The connection string comes from the Azure Key Vault-backed secret scope.
+#    The connection string comes from the Azure Key Vault-backed secret scope, and
+#    duplicates from at-least-once delivery are dropped on event_id.
 # ---------------------------------------------------------------------------
 EVENT_SCHEMA = StructType([
     StructField("user_id", StringType()),
@@ -112,5 +113,10 @@ def churn_app_events():
             F.col("timestamp").alias("_eh_enqueued_at"),
         )
         .select("e.*", "_eh_partition", "_eh_offset", "_eh_enqueued_at")
+        # Kafka / Event Hubs delivery is at-least-once: producer retries (for example, when
+        # throttled) can publish the same event twice. Deduplicate on the business key, keeping
+        # state for one hour of event time.
+        .withWatermark("_eh_enqueued_at", "1 hour")
+        .dropDuplicatesWithinWatermark(["event_id"])
         .withColumn("_ingested_at", F.current_timestamp())
     )

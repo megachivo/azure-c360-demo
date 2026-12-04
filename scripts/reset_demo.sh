@@ -4,8 +4,8 @@
 #   ADLS      : crm/users keeps only the initial 80 files; files 80-99 are re-staged in
 #               _seed/users_incoming; synthetic crm_export_* files are removed
 #   Azure SQL : dbo.orders dropped and reloaded with order files 0-8
-#   Pipeline  : full refresh (Auto Loader re-reads the 80 files, Event Hubs re-reads
-#               every event still in retention, which is 1 day)
+#   Event Hubs: wave 1 re-sent (retention is only 1 day, so older events have expired)
+#   Pipeline  : full refresh (Auto Loader re-reads the 80 files, Kafka re-reads retained events)
 #
 # Usage: scripts/reset_demo.sh <databricks-profile> [bundle-target=classic]
 set -euo pipefail
@@ -36,10 +36,7 @@ echo "  re-staged $(ls "$tmp" | wc -l | tr -d ' ') file(s) in _seed/users_incomi
 echo "2/3 Azure SQL: reload dbo.orders"
 "$ROOT/.venv/bin/python" "$ROOT/scripts/seed_azure_sql.py" --mode initial
 
-echo "3/3 Pipeline: full refresh"
-PID=$(cd "$ROOT/bundle" && databricks bundle summary -t "$TARGET" -p "$PROFILE" -o json \
-  | python3 -c "import sys,json; print(json.load(sys.stdin)['resources']['pipelines']['c360_azure_pipeline']['id'])")
-databricks pipelines start-update "$PID" --full-refresh -p "$PROFILE" -o json \
-  | python3 -c "import sys,json; print('  started update', json.load(sys.stdin)['update_id'])"
-echo "Done. Wait for the update to finish in the pipeline UI (classic cluster start: ~5 min)."
-echo "Event Hubs keeps already-sent events for 1 day, so in the next session use wave 3 (or 4+ for synthetic)."
+echo "3/3 Events wave 1 -> Event Hubs, then pipeline full refresh (job c360_azure_initial_load)"
+(cd "$ROOT/bundle" && databricks bundle deploy -t "$TARGET" -p "$PROFILE" >/dev/null \
+  && databricks bundle run c360_azure_initial_load -t "$TARGET" -p "$PROFILE" 2>&1 | grep -E "Run URL|TERMINATED|FAILED")
+echo "Done. Live session: use wave 2 or 3 (wave 1 was just re-sent), or 4+ for synthetic events."

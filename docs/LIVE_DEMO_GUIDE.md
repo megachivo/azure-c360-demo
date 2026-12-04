@@ -33,10 +33,13 @@ governs everything in Unity Catalog.*
 - [ ] Check that the workspace and Azure resources still exist. **FEVM sandbox workspaces expire**;
       check the expiry date in FEVM.
 - [ ] Run a full rehearsal of section 5 once, then reset with
-      `scripts/reset_demo.sh <profile> classic` (≈ 10 min including the full refresh).
-- [ ] Decide which event **wave** to use live. Event Hubs keeps events for 1 day, and waves 1-3
-      replay the dbdemos files (each wave can only be "new" once a day). Wave 4+ always generates
-      fresh synthetic events, so it's the safe choice for a second session.
+      `scripts/reset_demo.sh <profile> classic` (≈ 12 min). The reset re-sends events wave 1 and
+      fully refreshes the pipeline.
+- [ ] **Run the reset (or the `c360_azure_initial_load` job) within 24 h of the session.** Event Hubs
+      keeps events for only 1 day, so older events expire and `churn_app_events` would start empty.
+- [ ] Decide which event **wave** to use live. After a reset, wave 1 is already loaded, so use **2** or **3**
+      (each replays dbdemos files and is "new" once per day). Wave 4+ always generates fresh
+      synthetic events.
 
 ### T-30 min
 Run from the repo root:
@@ -161,7 +164,7 @@ and walk the three functions:
 |---|---|---|
 | `churn_users_bronze` | `format("cloudFiles")` + `cloudFiles.useManagedFileEvents` | "Auto Loader: incremental, exactly-once, schema inference and evolution, and with file events, no directory listing at scale." |
 | `churn_orders_bronze` | `spark.read.table(f"{FOREIGN_CATALOG}.dbo.orders")` | "That's the whole Azure SQL integration. No JDBC URL, no password in code. UC handles the connection." |
-| `churn_app_events` | `format("kafka")`, `dbutils.secrets.get(...)` | "Streaming from Event Hubs with checkpointed offsets. The connection string comes from Key Vault." |
+| `churn_app_events` | `format("kafka")`, `dbutils.secrets.get(...)`, `dropDuplicatesWithinWatermark` | "Streaming from Event Hubs with checkpointed offsets. The connection string comes from Key Vault. Event Hubs is at-least-once, so we deduplicate on `event_id`." |
 
 - "Silver and gold are the **original dbdemos logic**, unchanged. Only the *sources* moved to Azure."
 
@@ -205,7 +208,7 @@ fires an Event Grid event into the queue Databricks manages."
 
 ### 5d. The app streams new events to Event Hubs, then refresh the pipeline
 **Do:** **Jobs & Pipelines** → `[dev …] c360_azure_live_tick` → **Run now with different
-parameters** → `wave` = **3** (or **4+** if wave 3 was already used today) → **Run**.
+parameters** → `wave` = **2** (or **3** / **4+** if already used today) → **Run**.
 
 What the job does:
 1. `new_crm_files_to_adls`: drops 10 more staged CRM files (so you'll see 5 + 10 new files).
@@ -216,7 +219,7 @@ What the job does:
 - Tab 3 (Event Hubs) → **Incoming messages** spikes.
 - Talk through [Q&A cheat sheet](#qa-cheat-sheet) topics: exactly-once, schema evolution, cost.
 
-> **Short on time?** Skip the job. Run `databricks bundle run c360_azure_live_tick -t classic -p <profile> --params wave=3`
+> **Short on time?** Skip the job. Run `databricks bundle run c360_azure_live_tick -t classic -p <profile> --params wave=2`
 > before the session, and only do 5b + 5c + a pipeline **Start** live.
 
 ### 5e. Show that only the delta was processed
@@ -254,7 +257,7 @@ and Event Hubs to gold.
 ## After the session
 
 ```bash
-scripts/reset_demo.sh <profile> classic     # ready for the next session (~10 min)
+scripts/reset_demo.sh <profile> classic     # ready for the next session (~12 min, run within 24 h of it)
 # or, when you're done with the demo for good:
 scripts/teardown.sh <profile>               # bundle + UC objects + NCC + all Azure resources
 ```
@@ -270,6 +273,7 @@ cluster auto-terminates after 30 min.
 |---|---|
 | *Why federation for orders and not a copy?* | Zero-copy, always-fresh access for exploration and moderate volumes. For large ERP tables use **Lakeflow Connect SQL Server** (CDC / change tracking) and keep the same `churn_orders_bronze` contract downstream. |
 | *Is the orders MV incremental?* | No. A federated source has no change feed, so the MV recomputes from Azure SQL. That's fine at this size, and it's one reason Lakeflow Connect exists. |
+| *Event Hubs can deliver duplicates. Do you double count?* | No. The bronze stream runs `dropDuplicatesWithinWatermark(["event_id"])` with a 1-hour watermark. In testing, throttled producer retries published ~53k duplicate events, and the table kept exactly one copy of each. |
 | *What happens if a file is uploaded twice / the pipeline fails mid-way?* | Auto Loader and the Kafka source checkpoint progress: **exactly-once** into the streaming tables. |
 | *New columns in the CRM export?* | Auto Loader schema evolution adds them. Malformed values go to `_rescued_data`, and an expectation watches for it. |
 | *File events vs directory listing?* | Listing gets slow and expensive with millions of files. With **managed file events** Databricks sets up Event Grid + a queue per external location, and every stream on that location shares it. |
@@ -290,6 +294,7 @@ cluster auto-terminates after 30 min.
 | `drop_new_users.sh`: "No staged files left" | Run `scripts/reset_demo.sh`, or use the `02_drop_new_crm_files` simulator (it writes a synthetic export). |
 | `seed_azure_sql.py --mode incremental` inserts 0 rows | The incremental file was already loaded. Run `reset_demo.sh`. |
 | Events count didn't increase | That wave was already sent in the last 24 h (it gets re-read, not added). Use wave **4+**. |
+| `churn_app_events` is empty / 0 events | The events are older than Event Hubs' 1-day retention. Run `scripts/reset_demo.sh` (or the `c360_azure_initial_load` job). |
 | Auto Loader picked up nothing | Files must be under `landing/crm/users/` (not `_seed/`). Check the blob names in Tab 2. |
 | Pipeline stuck in *Waiting for resources* | The classic cluster is starting (~5 min). Start the update before you start talking about it. |
 | `az`/`terraform` auth errors | `az login` again (MFA is enforced in many tenants). The CLI profile uses `auth_type = azure-cli`. |
