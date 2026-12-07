@@ -11,6 +11,13 @@ governs everything in Unity Catalog.*
 > This guide assumes `terraform apply`, `scripts/seed_data.sh`, and
 > `databricks bundle deploy -t classic` have already run once.
 
+> **Workshop format instead?** The notebooks in `bundle/src/workshop/` (00–07) walk through the same
+> story step by step, with diagrams and hands-on exercises. Present them in order on the
+> **c360-presenter** cluster. Notebook 06 runs the whole live moment (new files, orders, events,
+> pipeline update, delta) from one notebook.
+
+![Architecture](images/01_architecture.png)
+
 ---
 
 ## Agenda
@@ -294,6 +301,8 @@ cluster auto-terminates after 30 min.
 | `drop_new_users.sh`: "No staged files left" | Run `scripts/reset_demo.sh`, or use the `02_drop_new_crm_files` simulator (it writes a synthetic export). |
 | `seed_azure_sql.py --mode incremental` inserts 0 rows | The incremental file was already loaded. Run `reset_demo.sh`. |
 | Events count didn't increase | That wave was already sent in the last 24 h (it gets re-read, not added). Use wave **4+**. |
+| Pipeline fails with `CF_MANAGED_FILE_EVENTS_INVALID_CONTINUATION_TOKEN` | File events on the landing location were re-created (e.g. after the storage account was rebuilt). Run `scripts/reset_demo.sh` (full refresh resets the Auto Loader checkpoint). |
+| Auto Loader sees no new files at all after rebuilding Azure resources | Re-create the external location: `terraform apply -replace=databricks_external_location.landing -replace=databricks_volume.landing`, then `reset_demo.sh`. |
 | `churn_app_events` is empty / 0 events | The events are older than Event Hubs' 1-day retention. Run `scripts/reset_demo.sh` (or the `c360_azure_initial_load` job). |
 | Auto Loader picked up nothing | Files must be under `landing/crm/users/` (not `_seed/`). Check the blob names in Tab 2. |
 | Pipeline stuck in *Waiting for resources* | The classic cluster is starting (~5 min). Start the update before you start talking about it. |

@@ -19,19 +19,7 @@ Table names match the original (`churn_users_bronze`, `churn_orders_bronze`, `ch
 `churn_users`, `churn_orders`, `churn_features`), so the dbdemos notebooks for governance, ML,
 AI/BI, and Genie run on top of `c360_azure.retail` unchanged.
 
-```
-             Azure subscription (rg-<prefix>-<suffix>)                         Azure Databricks workspace
- ┌──────────────────────────────────────────────────────┐        ┌────────────────────────────────────────────────┐
- │ ADLS Gen2  landing/crm/users/*.json ─ Event Grid ─▶ queue ───────▶ Auto Loader (useManagedFileEvents)        │
- │            lakehouse/  (UC managed Delta)  ◀──────────────────── churn_* tables  (catalog c360_azure)        │
- │ Access Connector (MI) ───────────── storage credential / external locations / volume                        │
- │ Azure SQL  erp.dbo.orders ◀── private endpoint (NCC) ─────────── foreign catalog azsql_erp  → MV bronze     │
- │ Event Hubs app-events :9093 (Kafka) ──────────────────────────── readStream.format("kafka") → ST bronze      │
- │ Key Vault  eventhub-connection-string, sql-* ─────────────────── secret scope c360-kv                        │
- └──────────────────────────────────────────────────────┘        │  silver: churn_users, churn_orders            │
-                                                                 │  gold:   churn_features, c360_ingestion_summary│
-                                                                 └────────────────────────────────────────────────┘
-```
+![End-to-end architecture](docs/images/01_architecture.png)
 
 ## Layout
 
@@ -43,9 +31,11 @@ bundle/            DAB: pipeline + jobs (initial load, live tick, tour); targets
   src/pipeline/transformations/  01_bronze.py  02_silver.py  03_gold.py
   src/simulators/  01_send_events_to_eventhubs.py   02_drop_new_crm_files.py
   src/notebooks/   00_azure_connections_tour.py     (walk-through of every connection)
+  src/workshop/    00-07 step-by-step workshop notebooks with diagrams (+ _config)
 scripts/           seed_data.sh, seed_azure_sql.py, drop_new_users.sh, allow_my_ip.sh,
                    reset_demo.sh, approve_private_endpoints.sh, teardown.sh
 docs/LIVE_DEMO_GUIDE.md  step-by-step run of show for a live session
+docs/images/       workshop diagrams (PNG + SVG); rebuild: python3 docs/diagrams/build_diagrams.py
 ```
 
 ## Prerequisites
@@ -96,6 +86,32 @@ queries need the VNet path. To move back to serverless: `bundle destroy -t class
 
 > If your laptop's public IP changes (VPN), `scripts/allow_my_ip.sh` re-points the SQL
 > firewall rule used by the seeding scripts.
+
+## Workshop notebooks
+
+Hands-on, step-by-step notebooks in `bundle/src/workshop/`, deployed with the bundle. Attach
+them to the **c360-presenter** cluster. Exercises write to a separate `workshop` schema, so the
+demo pipeline is never touched.
+
+| Notebook | Covers |
+|---|---|
+| `00_Workshop_Overview` | story, architecture, agenda, environment check |
+| `01_Connect_Databricks_to_Azure` | Access Connector → storage credential → external locations, managed storage, Key Vault scope, UC connection |
+| `02_Ingest_ADLS_with_Auto_Loader` | hands-on Auto Loader stream with file events: exactly-once, new file, schema evolution |
+| `03_Query_Azure_SQL_with_Federation` | foreign catalog, live queries, pushdown plan, private-IP proof |
+| `04_Stream_from_Event_Hubs` | Kafka endpoint, offsets, hands-on stream with dedup, checkpoint resume |
+| `05_Lakeflow_Pipeline_Medallion` | pipeline code, layer row counts, expectations from the event log, lineage |
+| `06_Live_Incremental_Ingestion` | new data in all three sources → pipeline update → per-flow delta |
+| `07_Results_and_Next_Steps` | `churn_features` charts, IaC, production checklist |
+
+### Diagrams
+
+| | |
+|---|---|
+| ![](docs/images/02_connectivity.png) | ![](docs/images/03_uc_storage.png) |
+| ![](docs/images/04_autoloader_file_events.png) | ![](docs/images/05_federation_private_link.png) |
+| ![](docs/images/06_eventhubs_kafka.png) | ![](docs/images/07_medallion_pipeline.png) |
+| ![](docs/images/08_live_incremental.png) | ![](docs/images/09_iac_deployment.png) |
 
 ## Presenting it live
 
